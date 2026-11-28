@@ -1,7 +1,9 @@
+PRETTY_NAME="Ruche (Debian 12 bookworm, armhf)"
 NAME="Ruche"
+VERSION_ID="12"
+VERSION="12 (bookworm)"
+VERSION_CODENAME=bookworm
 ID=ruche
-ID_LIKE=alpine
-VERSION_ID=3.24.4
-PRETTY_NAME="Ruche (base Alpine 3.24, armv7)"
+ID_LIKE=debian
 HOME_URL="https://github.com/Lh29007/dtock"
 BUG_REPORT_URL="https://github.com/Lh29007/dtock/issues"

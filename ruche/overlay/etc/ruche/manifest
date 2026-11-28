@@ -1,6 +1,2 @@
 # Paquets voulus par Ruche. Un par ligne. Appliquer avec : ruche sync
-htop
-ripgrep
-fd
-fzf
-neovim
+# Volontairement vide : la base ne contient que le minimum.

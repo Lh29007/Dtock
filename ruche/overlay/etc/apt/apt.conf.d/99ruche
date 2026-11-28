@@ -1,0 +1,5 @@
+// Ruche : pas de recommandés ni de suggestions, et une seule langue.
+APT::Install-Recommends "false";
+APT::Install-Suggests "false";
+Acquire::Languages "none";
+Acquire::Retries "3";

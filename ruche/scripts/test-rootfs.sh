@@ -1,8 +1,10 @@
 #!/bin/sh
 # Teste un rootfs Ruche : extrait l'archive dans un dossier temporaire,
-# vérifie le sha256, lance fzf dedans, puis supprime le rootfs extrait.
+# vérifie le sha256, installe fzf DANS LA COPIE avec apt, teste fzf,
+# puis supprime le rootfs extrait (même en cas d'échec).
+# L'archive d'origine n'est jamais modifiée.
 #
-# Usage : sudo sh ruche/scripts/test-rootfs.sh CHEMIN/ruche-rootfs-3.24.4-armv7.tar.gz
+# Usage : sudo sh ruche/scripts/test-rootfs.sh CHEMIN/ruche-rootfs-bookworm-armhf.tar.gz
 # Prérequis : root et binfmt armv7 (qemu-user-static), comme pour le build.
 set -eu
 
@@ -25,14 +27,20 @@ else
     echo "pas de fichier .sha256 à côté, vérification ignorée"
 fi
 
-echo "== 2. Extraction"
+echo "== 2. Extraction dans un dossier temporaire"
 mkdir -p "$ROOT"
 tar -xzpf "$ARCHIVE" -C "$ROOT" --numeric-owner
 
-echo "== 3. fzf présent et exécutable"
-chroot "$ROOT" /bin/sh -c 'command -v fzf && fzf --version'
+echo "== 3. Identité et architecture"
+chroot "$ROOT" /bin/sh -c 'grep PRETTY_NAME /etc/os-release; dpkg --print-architecture'
 
-echo "== 4. Test fzf (mode filtre, sans terminal)"
+echo "== 4. apt installe fzf dans la copie (réseau requis)"
+cp /etc/resolv.conf "$ROOT/etc/resolv.conf"
+chroot "$ROOT" /usr/bin/apt-get update
+chroot "$ROOT" /usr/bin/apt-get install -y --no-install-recommends fzf
+chroot "$ROOT" /usr/bin/fzf --version
+
+echo "== 5. Test fzf (mode filtre, sans terminal)"
 expected="beta"
 got=$(printf 'alpha\nbeta\ngamma\n' | chroot "$ROOT" /usr/bin/fzf --filter=bet | head -n 1)
 if [ "$got" != "$expected" ]; then
@@ -41,7 +49,8 @@ if [ "$got" != "$expected" ]; then
 fi
 echo "OK fzf --filter : $got"
 
-echo "== 5. Test ruche dans le rootfs"
+echo "== 6. ruche dans le rootfs"
 chroot "$ROOT" /usr/local/bin/ruche list
+chroot "$ROOT" /usr/local/bin/ruche doctor
 
 echo "== Tous les tests sont passés"

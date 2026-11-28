@@ -1,4 +1,4 @@
-name: Build Ruche rootfs (armv7)
+name: Build Ruche rootfs (Debian bookworm armhf)
 
 on:
   push:
@@ -12,9 +12,12 @@ on:
 permissions:
   contents: write
 
+env:
+  ARCHIVE: ruche-rootfs-bookworm-armhf.tar.gz
+
 jobs:
   build:
-    name: Construire le rootfs armv7
+    name: Construire le rootfs Debian armhf
     runs-on: ubuntu-24.04
 
     steps:
@@ -28,11 +31,10 @@ jobs:
           sh -n ruche/scripts/build-rootfs.sh
           sh -n ruche/scripts/test-rootfs.sh
 
-      - name: Installer qemu (binfmt armv7)
+      - name: Installer debootstrap et qemu (binfmt armhf)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-user-static binfmt-support
-          # qemu-user-static enregistre binfmt à l'installation ; on vérifie.
+          sudo apt-get install -y -qq debootstrap qemu-user-static binfmt-support
           test -e /proc/sys/fs/binfmt_misc/qemu-arm
 
       - name: Construire le rootfs
@@ -41,10 +43,10 @@ jobs:
       - name: Garder l'archive en artefact
         uses: actions/upload-artifact@v4
         with:
-          name: ruche-rootfs-armv7
+          name: ruche-rootfs-bookworm-armhf
           path: |
-            ruche/dist/ruche-rootfs-3.24.4-armv7.tar.gz
-            ruche/dist/ruche-rootfs-3.24.4-armv7.tar.gz.sha256
+            ruche/dist/${{ env.ARCHIVE }}
+            ruche/dist/${{ env.ARCHIVE }}.sha256
           if-no-files-found: error
 
   test:
@@ -56,7 +58,7 @@ jobs:
       - name: Récupérer le code (scripts de test)
         uses: actions/checkout@v4
 
-      - name: Installer qemu (binfmt armv7)
+      - name: Installer qemu (binfmt armhf)
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq qemu-user-static binfmt-support
@@ -65,11 +67,11 @@ jobs:
       - name: Récupérer le rootfs depuis l'artefact
         uses: actions/download-artifact@v4
         with:
-          name: ruche-rootfs-armv7
+          name: ruche-rootfs-bookworm-armhf
           path: ${{ runner.temp }}/ruche-artifact
 
       - name: Tester fzf et ruche dans le rootfs
-        run: sudo sh ruche/scripts/test-rootfs.sh "${{ runner.temp }}/ruche-artifact/ruche-rootfs-3.24.4-armv7.tar.gz"
+        run: sudo sh ruche/scripts/test-rootfs.sh "${{ runner.temp }}/ruche-artifact/${{ env.ARCHIVE }}"
 
       - name: Supprimer la copie téléchargée (même si le test échoue)
         if: always()
@@ -85,7 +87,7 @@ jobs:
       - name: Télécharger l'archive
         uses: actions/download-artifact@v4
         with:
-          name: ruche-rootfs-armv7
+          name: ruche-rootfs-bookworm-armhf
           path: dist
 
       - name: Créer la release
@@ -94,11 +96,11 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: Ruche rootfs (${{ github.ref_name }})
           body: |
-            Rootfs Ruche armv7, base Alpine 3.24.4 (commit `${{ github.sha }}`).
+            Rootfs Ruche : Debian 12 bookworm armhf, minimal (commit `${{ github.sha }}`).
 
             Utilisation dans proot (Termux) : extraire l'archive dans le dossier du rootfs,
             puis lancer le shell avec proot. Vérifier avec le fichier `.sha256` joint.
           files: |
-            dist/ruche-rootfs-3.24.4-armv7.tar.gz
-            dist/ruche-rootfs-3.24.4-armv7.tar.gz.sha256
+            dist/${{ env.ARCHIVE }}
+            dist/${{ env.ARCHIVE }}.sha256
           fail_on_unmatched_files: true

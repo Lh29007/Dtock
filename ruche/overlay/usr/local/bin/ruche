@@ -1,10 +1,11 @@
 #!/bin/sh
-# ruche — gestionnaire de paquets minimal au-dessus d'apk.
-# Script POSIX sh : tourne avec BusyBox ash, sans compilation.
+# ruche — gestionnaire de paquets minimal au-dessus d'apt (Debian bookworm).
+# Script POSIX sh : tourne avec dash, sans compilation.
 set -eu
 
 MANIFEST="${RUCHE_MANIFEST:-/etc/ruche/manifest}"
 LOG="${RUCHE_LOG:-/var/log/ruche.log}"
+export DEBIAN_FRONTEND=noninteractive
 
 die() {
     echo "ruche: $*" >&2
@@ -16,14 +17,14 @@ log() {
     printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$LOG" 2>/dev/null || true
 }
 
-# Lance une commande avec les droits root (directement, ou via doas).
+# Lance une commande avec les droits root (directement, ou via sudo).
 run() {
     if [ "$(id -u)" -eq 0 ]; then
         "$@"
-    elif command -v doas >/dev/null 2>&1; then
-        doas "$@"
+    elif command -v sudo >/dev/null 2>&1; then
+        sudo "$@"
     else
-        die "droits root requis (ni root ni doas disponible)"
+        die "droits root requis (ni root ni sudo disponible)"
     fi
 }
 
@@ -31,7 +32,7 @@ run() {
 check_names() {
     for p in "$@"; do
         case "$p" in
-            ''|*[!a-zA-Z0-9._+-]*) die "nom de paquet invalide : $p" ;;
+            ''|*[!a-zA-Z0-9.+-]*) die "nom de paquet invalide : $p" ;;
         esac
     done
 }
@@ -59,7 +60,7 @@ manifest_del() {
 cmd_add() {
     [ $# -ge 1 ] || die "usage : ruche add PAQUET..."
     check_names "$@"
-    run apk add "$@"
+    run apt-get install -y --no-install-recommends "$@"
     manifest_add "$@"
     log "add $*"
     echo "ajouté : $*"
@@ -68,15 +69,15 @@ cmd_add() {
 cmd_rm() {
     [ $# -ge 1 ] || die "usage : ruche rm PAQUET..."
     check_names "$@"
-    run apk del "$@"
+    run apt-get remove -y "$@"
     manifest_del "$@"
     log "rm $*"
     echo "retiré : $*"
 }
 
 cmd_up() {
-    run apk update
-    run apk upgrade
+    run apt-get update
+    run apt-get upgrade -y --no-install-recommends
     log "up"
     echo "système mis à jour"
 }
@@ -96,19 +97,19 @@ cmd_sync() {
         return 0
     fi
     check_names "$@"
-    run apk add "$@"
+    run apt-get install -y --no-install-recommends "$@"
     log "sync $*"
     echo "manifeste appliqué ($# paquet(s))"
 }
 
 cmd_search() {
     [ $# -ge 1 ] || die "usage : ruche search TERME"
-    apk search -v "$1"
+    apt-cache search "$1"
 }
 
 cmd_info() {
     [ $# -ge 1 ] || die "usage : ruche info PAQUET"
-    apk info -a "$1"
+    apt-cache show "$1"
 }
 
 cmd_list() {
@@ -129,18 +130,20 @@ cmd_doctor() {
             case "$p" in
                 ''|'#'*) continue ;;
             esac
-            if ! apk info -e "$p" >/dev/null 2>&1; then
+            if ! dpkg -s "$p" >/dev/null 2>&1; then
                 echo "manquant : $p"
                 problemes=$((problemes + 1))
             fi
         done < "$MANIFEST"
     fi
-    if [ ! -w /lib/apk/db ]; then
-        echo "impossible d'écrire dans /lib/apk/db (corriger : chmod -R u+rwX /lib/apk /var/cache/apk)"
+    if [ ! -w /var/lib/dpkg ]; then
+        echo "impossible d'écrire dans /var/lib/dpkg (vérifie les droits de /var/lib/dpkg)"
         problemes=$((problemes + 1))
     fi
-    # Information seulement : os-release est modifié volontairement par Ruche.
-    apk audit >/dev/null 2>&1 || echo "info : apk audit signale des fichiers modifiés (voir 'apk audit')"
+    if ! apt-get check >/dev/null 2>&1; then
+        echo "apt-get check signale des dépendances cassées (voir 'apt-get check')"
+        problemes=$((problemes + 1))
+    fi
     if [ "$problemes" -eq 0 ]; then
         echo "tout est en ordre"
     else
@@ -159,9 +162,9 @@ cmd_log() {
 
 cmd_help() {
     cat <<'EOF'
-ruche — gestion des paquets (au-dessus d'apk)
+ruche — gestion des paquets (au-dessus d'apt, Debian bookworm)
 
-  ruche add PAQUET...     installe et ajoute au manifeste
+  ruche add PAQUET...     installe (sans recommandés) et ajoute au manifeste
   ruche rm PAQUET...      désinstalle et retire du manifeste
   ruche up                met à jour l'index et les paquets
   ruche sync              installe tout ce qui est dans le manifeste
