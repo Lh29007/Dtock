@@ -1,0 +1,12 @@
+{
+  "appId": "com.lh29007.superblock",
+  "appName": "SUPER-BLOCK VR",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}
