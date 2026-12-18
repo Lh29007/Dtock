@@ -1,0 +1,63 @@
+name: Build Tux HUD APK (armv7a)
+
+on:
+  push:
+    branches: [tux-hud]
+    paths:
+      - 'tux-hud/**'
+      - '.github/workflows/build-tux-hud-armv7a.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tux-hud-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Récupérer Dtock
+        uses: actions/checkout@v4
+
+      - name: Installer Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Installer le SDK Android
+        uses: android-actions/setup-android@v3
+
+      - name: Installer les composants Android (plateforme 34)
+        run: |
+          yes 2>/dev/null | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Installer Gradle 8.14.3
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Compiler l'APK (armeabi-v7a)
+        working-directory: tux-hud
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Vérifier l'APK
+        run: |
+          APK=$(find tux-hud/app/build/outputs/apk/debug -name '*.apk' | head -n1)
+          test -n "$APK" || { echo "APK introuvable"; exit 1; }
+          ls -la "$APK"
+          unzip -l "$APK" | grep -E 'classes.dex|AndroidManifest|tux'
+
+      - name: Garder l'APK en artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tux-hud-armv7a-debug
+          path: tux-hud/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
