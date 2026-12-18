@@ -30,13 +30,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Installer le SDK Android
-        uses: android-actions/setup-android@v3
-
       - name: Installer les composants Android (plateforme 34)
         run: |
-          yes 2>/dev/null | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          # Le runner ubuntu-latest a déjà le SDK Android (ANDROID_HOME).
+          SDKM=$(find "$ANDROID_HOME/cmdline-tools" -path "*bin/sdkmanager" -type f | head -n1)
+          test -n "$SDKM" || { echo "sdkmanager introuvable dans $ANDROID_HOME"; exit 1; }
+          yes 2>/dev/null | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Installer Gradle 8.14.3
         uses: gradle/actions/setup-gradle@v4
