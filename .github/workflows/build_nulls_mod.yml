@@ -1,0 +1,89 @@
+name: build-nulls-mod-sd-n
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "nulls-mod-shelly/**"
+      - ".github/workflows/build_nulls_mod.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: nulls-mod-shelly
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Vérifier le fichier source SD-N
+        run: |
+          if [ ! -s SD-N_lM1C3W.blend ]; then
+            echo "::error::nulls-mod-shelly/SD-N_lM1C3W.blend absent du dépôt. Voir README.md, section 'Fichier source'."
+            exit 1
+          fi
+
+      - name: Dépendances système (headless)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-6 libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1
+
+      - name: Python 3.13 (requis par bpy 5.2)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Installer bpy 5.2 et les dépendances Python
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "bpy==5.2.6" jsonschema referencing httpx anyio certifi httpcore attrs h11 flatbuffers Pillow
+
+      - name: Cloner les dépôts officiels (lecture seule, dans _vendor/)
+        run: |
+          mkdir -p _vendor
+          for repo in docs gltf-Supercell-IO schema; do
+            GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 "https://github.com/nulls-mods-community/${repo}" "_vendor/${repo}"
+          done
+
+      - name: Installer le wheel vendorisé de l'addon
+        run: python -m pip install _vendor/gltf-Supercell-IO/gltf_supercell_io/vendor/neko_web_api_client-1.1.0-py3-none-any.whl
+
+      - name: Afficher la doc officielle utilisée (traçabilité)
+        run: |
+          find _vendor/docs/english -maxdepth 1 -type f | sort
+          find _vendor/schema -maxdepth 1 -name '*.json' | sort
+
+      - name: Nettoyer et exporter SD-N (process_model.py)
+        run: |
+          python scripts/process_model.py \
+            --input SD-N_lM1C3W.blend \
+            --addon-root _vendor/gltf-Supercell-IO \
+            --out build/sc3d/sd_n_geo.glb \
+            --report build/process_report.json
+
+      - name: Assembler le mod (build_package.py)
+        run: |
+          python scripts/build_package.py \
+            --build-dir build \
+            --schema-dir _vendor/schema \
+            --patches-dir patches \
+            --output Shelly_SD-N_MurderDrones.nullsbrawlassets
+
+      - name: Vérifier et lister l'archive
+        run: |
+          test -s Shelly_SD-N_MurderDrones.nullsbrawlassets
+          unzip -l Shelly_SD-N_MurderDrones.nullsbrawlassets
+
+      - name: Publier en artifact privé (30 jours, pas de Release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shelly_SD-N_MurderDrones
+          path: nulls-mod-shelly/Shelly_SD-N_MurderDrones.nullsbrawlassets
+          retention-days: 30
+          if-no-files-found: error

@@ -1,0 +1,6 @@
+# Dépendances et sorties de build : jamais versionnées
+_vendor/
+build/
+_tmp_assets/
+*.nullsbrawlassets
+__pycache__/
